@@ -110,6 +110,11 @@ class DataContext {
   final A2uiProtocolVersion? protocolVersion;
   final UrlSanitizer? _urlSanitizer;
 
+  /// Checks a URL as [_urlSanitizer] does without reporting a blocked one,
+  /// for callers that report it themselves; null when only [_urlSanitizer]
+  /// is known.
+  final UrlSanitizer? _quietUrlCheck;
+
   /// Opens the URLs `openUrl` was allowed to open, in place of the callback
   /// the basic catalog was built with. A context bound to a surface takes
   /// the surface's [SurfaceModel.openUrlHandler].
@@ -185,6 +190,7 @@ class DataContext {
     OpenUrlCallback? openUrlHandler,
   }) : _invoke = invoke,
        _urlSanitizer = urlSanitizer ?? parent?._urlSanitizer,
+       _quietUrlCheck = urlSanitizer == null ? parent?._quietUrlCheck : null,
        openUrlHandler = openUrlHandler ?? parent?.openUrlHandler,
        _isAgentCall = parent?._isAgentCall ?? false,
        _precheckFunction = parent?._precheckFunction,
@@ -211,6 +217,7 @@ class DataContext {
     required this._callAgentFunction,
     required this._agentCalls,
     required this._urlSanitizer,
+    required this._quietUrlCheck,
     required this.openUrlHandler,
     this.parent,
     int? index,
@@ -1354,6 +1361,7 @@ class DataContext {
       callAgentFunction: null,
       agentCalls: _agentCalls,
       urlSanitizer: _urlSanitizer,
+      quietUrlCheck: _quietUrlCheck,
       openUrlHandler: openUrlHandler,
       parent: parent,
       index: _explicitIndex,
@@ -1791,6 +1799,7 @@ class DataContext {
     callAgentFunction: _callAgentFunction,
     agentCalls: _agentCalls,
     urlSanitizer: _urlSanitizer,
+    quietUrlCheck: _quietUrlCheck,
     openUrlHandler: openUrlHandler,
     parent: parent,
     index: _explicitIndex,
@@ -1816,6 +1825,7 @@ class DataContext {
     callAgentFunction: _callAgentFunction,
     agentCalls: _agentCalls,
     urlSanitizer: _urlSanitizer,
+    quietUrlCheck: _quietUrlCheck,
     openUrlHandler: openUrlHandler,
     parent: parent,
     index: _explicitIndex,
@@ -1846,6 +1856,7 @@ class DataContext {
       callAgentFunction: _callAgentFunction,
       agentCalls: _agentCalls,
       urlSanitizer: _urlSanitizer,
+      quietUrlCheck: _quietUrlCheck,
       openUrlHandler: openUrlHandler,
       parent: this,
       index: index,
@@ -2230,6 +2241,7 @@ DataContext dataContextWithoutAgentCalls(DataContext context) =>
       callAgentFunction: null,
       agentCalls: _AgentCallCache(),
       urlSanitizer: context._urlSanitizer,
+      quietUrlCheck: context._quietUrlCheck,
       openUrlHandler: context.openUrlHandler,
       parent: context.parent,
       index: context._explicitIndex,
@@ -2259,6 +2271,7 @@ DataContext dataContextForAgentCall(
   callAgentFunction: context._callAgentFunction,
   agentCalls: context._agentCalls,
   urlSanitizer: context._urlSanitizer,
+  quietUrlCheck: context._quietUrlCheck,
   openUrlHandler: context.openUrlHandler,
   parent: context.parent,
   index: context._explicitIndex,
@@ -2331,6 +2344,14 @@ DataContext createSurfaceDataContext(
     maxEntries: surface.maxAgentCallCacheEntries,
   ),
   urlSanitizer: surface.sanitizeUrl,
+  quietUrlCheck: (url, context, {info}) => applyUrlSecurityPolicy(
+    surface.urlSecurityPolicy,
+    url,
+    context,
+    info: (info ?? const UrlCheckInfo()).merge(
+      UrlCheckInfo(surfaceId: surface.id),
+    ),
+  ),
   openUrlHandler: surface.openUrlHandler,
   parent: parentDataContext,
   index: index,
@@ -2573,4 +2594,19 @@ const Map<String, Object?> _validityObject = {
 void disposeSurfaceAgentCalls(SurfaceModel surface) {
   _surfaceAgentCalls[surface]?.dispose();
   _surfaceAgentCalls[surface] = null;
+}
+
+/// Package-internal: checks [url] as [DataContext.sanitizeUrl] does, without
+/// reporting it when blocked, for a caller that reports the block itself
+/// (such as `openUrl`, which fails with `URL_BLOCKED`).
+String? checkUrlWithoutReport(
+  DataContext dataContext,
+  String url,
+  UrlContext context, {
+  UrlCheckInfo? info,
+}) {
+  final UrlSanitizer? quiet = dataContext._quietUrlCheck;
+  return quiet == null
+      ? dataContext.sanitizeUrl(url, context, info: info)
+      : quiet(url, context, info: info);
 }
