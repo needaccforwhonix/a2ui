@@ -715,12 +715,8 @@ class RpcHandler {
         );
       },
       isUserActivated: execution.isUserActivated,
-      urlSanitizer: (url, context, {info}) => applyUrlSecurityPolicy(
-        urlSecurityPolicy,
-        url,
-        context,
-        info: info,
-      ),
+      urlSanitizer: (url, context, {info}) =>
+          applyUrlSecurityPolicy(urlSecurityPolicy, url, context, info: info),
       openUrlHandler: openUrlHandler,
     );
   }
